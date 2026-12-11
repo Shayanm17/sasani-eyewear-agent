@@ -24,10 +24,14 @@ export default function TryOn({
   frames,
   mode,
   requiresPasscode,
+  imageEnabled,
+  reasoningEnabled,
 }: {
   frames: Frame[];
   mode: "sheet" | "split";
   requiresPasscode: boolean;
+  imageEnabled: boolean;
+  reasoningEnabled: boolean;
 }) {
   const [selected, setSelected] = useState<Frame>();
   const [photo, setPhoto] = useState<Photo>();
@@ -41,6 +45,7 @@ export default function TryOn({
   const [analysisError, setAnalysisError] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const uploadTitle = useRef<HTMLHeadingElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   const resultTitle = useRef<HTMLHeadingElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const photoRequest = useRef(0);
@@ -68,8 +73,10 @@ export default function TryOn({
     if (activeViews.current.size > 0) return;
     setSelected(frame);
     setResults({});
-    uploadTitle.current?.focus();
-    uploadTitle.current?.scrollIntoView({ block: "start" });
+    uploadTitle.current?.focus({ preventScroll: true });
+    if (window.matchMedia("(min-width: 880px)").matches) {
+      uploadTitle.current?.scrollIntoView({ block: "nearest" });
+    }
   }
 
   async function choosePhoto(file: File) {
@@ -100,7 +107,11 @@ export default function TryOn({
   }
 
   async function analyze() {
-    if (!photo || analyzing || busy || analysisRequest.current) return;
+    if (analyzing || preparing || busy || analysisRequest.current) return;
+    if (!photo) {
+      photoInput.current?.click();
+      return;
+    }
     const request = new AbortController();
     analysisRequest.current = request;
     setAnalyzing(true);
@@ -111,7 +122,8 @@ export default function TryOn({
       if (request.signal.aborted) return;
       const fallback = { ...inferFaceAdvice(ratios), assisted: false };
       setAdvice(fallback);
-      if (ready) {
+      setCategory("suggested");
+      if (reasoningEnabled && ready) {
         const response = await fetch("/api/face-advice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -177,7 +189,7 @@ export default function TryOn({
 
   function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || !selected || analyzing || showResults || activeViews.current.size > 0) return;
+    if (!imageEnabled || !ready || !selected || analyzing || showResults || activeViews.current.size > 0) return;
     for (const view of views) void runView(view);
     requestAnimationFrame(() => resultTitle.current?.focus());
   }
@@ -186,61 +198,14 @@ export default function TryOn({
   const completed = views.filter((view) => results[view] && "image" in results[view]).length;
 
   return (
-    <>
+    <div className="tryon-page">
       <header className="site-bar">
         <div className="work-width site-nav">
           <a href="#" className="wordmark"><span aria-hidden="true">✦</span> عینک ساسانی</a>
           <a className="nav-chat" href="#assistant">دستیار پرو <span aria-hidden="true">↙</span></a>
         </div>
       </header>
-      <section className="tryon-hero">
-        <div className="work-width hero-inner">
-          <div className="hero-copy">
-            <h1>عینک مناسب خودت را ببین</h1>
-            <p>فریم‌ها را امتحان کن یا با یک عکس روبه‌رو، پیشنهاد مناسب فرم صورتت را بگیر.</p>
-            <a href="#gallery" className={primary}>دیدن فریم‌ها <span aria-hidden="true">↓</span></a>
-          </div>
-          {featured && (
-            <div className="hero-visual">
-              <Image src={featured.image} alt="" fill sizes="(max-width: 700px) 100vw, 520px" priority className="hero-product" />
-              <span className="hero-product-name"><bdi>{featured.name}</bdi></span>
-            </div>
-          )}
-        </div>
-      </section>
-      <main className={`work-width tryon-workspace ${showResults ? "has-results" : ""}`}>
-        <section id="gallery" aria-labelledby="gallery-title" className="gallery-panel">
-          <div className="gallery-heading">
-            <h2 id="gallery-title">گالری فریم‌ها</h2>
-            <span>{frames.length.toLocaleString("fa-IR")} مدل</span>
-          </div>
-          <div className="filters" aria-label="طرح فریم">
-            {(Object.keys(categoryLabels) as FrameCategory[]).map((key) => (
-              <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)}>
-                {categoryLabels[key]}
-              </button>
-            ))}
-            {advice && <button type="button" aria-pressed={category === "suggested"} onClick={() => setCategory("suggested")}>پیشنهاد برای تو</button>}
-          </div>
-          {visibleFrames.length === 0 && <p className="text-muted">فعلاً مدلی در این دسته در دسترس نیست.</p>}
-          <ul className="frame-grid">
-            {visibleFrames.map((frame) => (
-              <li key={frame.id} className={`frame-tile ${selected?.id === frame.id ? "is-selected" : ""}`}>
-                <div className="frame-picture">
-                  <Image src={frame.image} alt={frame.name} fill sizes="(max-width: 700px) 50vw, 285px" className="frame-image" />
-                </div>
-                <div className="frame-meta">
-                  <h3><bdi>{frame.name}</bdi></h3>
-                  {frame.kind && <span>{frame.kind}</span>}
-                </div>
-                <button type="button" className={secondary} disabled={busy} onClick={() => chooseFrame(frame)} aria-pressed={selected?.id === frame.id}>
-                  {selected?.id === frame.id ? "انتخاب شد" : "امتحانش کن"} <span aria-hidden="true">{selected?.id === frame.id ? "✓" : "←"}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
+      <main className={`tryon-workspace ${showResults ? "has-results" : ""}`}>
         <aside id="assistant" aria-labelledby="upload-title" className="chat-rail">
           <div className="chat-panel">
             <div className="chat-header">
@@ -248,7 +213,7 @@ export default function TryOn({
               <h2 id="upload-title" ref={uploadTitle} tabIndex={-1}>دستیار پرو ساسانی</h2>
             </div>
             <div ref={thread} className="chat-thread">
-              <p className="chat-message">سلام! برای پرو یک فریم انتخاب کن. اگر هنوز مطمئن نیستی، اول عکس بفرست تا چند فریم مناسب فرم صورتت پیشنهاد بدهم.</p>
+              <p className="chat-message">سلام! یک عکس روبه‌رو انتخاب کن تا فریم‌های مناسب فرم صورتت را پیشنهاد بدهم.</p>
               {selected && <p className="chat-reply"><bdi>{selected.name}</bdi> را انتخاب کردم.</p>}
               {photo && (
                 <div className="chat-reply chat-photo">
@@ -276,71 +241,121 @@ export default function TryOn({
             <form onSubmit={generate} className="chat-compose">
               <label className={`file-control ${secondary}`}>
                 {photo ? "تغییر عکس" : "انتخاب عکس"}
-                <input aria-label={photo ? "تغییر عکس" : "انتخاب عکس"} type="file" accept={photoAccept} disabled={busy} onChange={onPhotoChange} />
+                <input ref={photoInput} aria-label={photo ? "تغییر عکس" : "انتخاب عکس"} type="file" accept={photoAccept} disabled={busy} onChange={onPhotoChange} />
               </label>
               <label className={`file-control mobile-camera ${secondary}`}>
                 گرفتن عکس
                 <input aria-label="گرفتن عکس با دوربین" type="file" accept="image/*" capture="user" disabled={busy} onChange={onPhotoChange} />
               </label>
               <p className="chat-hint">عکس روشن، از روبه‌رو و بدون عینک. تا ۲۰ مگابایت.</p>
-              {photo && (
+              {photo && (imageEnabled || reasoningEnabled) && (
                 <label className="consent-row">
                   <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-                  <span>برای تولید تصویر با ارسال عکس به AvalAI موافقم. در تحلیل صورت فقط نسبت‌ها ارسال می‌شوند. این سایت عکس را ذخیره نمی‌کند.</span>
+                  <span>{imageEnabled
+                    ? "برای تولید تصویر با ارسال عکس به AvalAI موافقم. برای تحلیل فقط نسبت‌های صورت ارسال می‌شوند."
+                    : "با ارسال نسبت‌های صورت به AvalAI برای پیشنهاد فریم موافقم. عکس در مرورگر می‌ماند."}</span>
                 </label>
               )}
-              {photo && requiresPasscode && (
+              {photo && requiresPasscode && (imageEnabled || reasoningEnabled) && (
                 <label className="demo-passcode">رمز دمو
                   <input type="password" dir="ltr" value={passcode} onChange={(event) => setPasscode(event.target.value)} />
                 </label>
               )}
-              {photo && (
-                <div className="composer-actions">
-                  <button type="button" className={secondary} disabled={analyzing || busy || preparing} onClick={() => void analyze()}>تحلیل فرم صورت</button>
-                  {!showResults && <button type="submit" className={primary} disabled={!ready || !selected || analyzing}>تولید عکس</button>}
-                </div>
-              )}
+              <div className="composer-actions">
+                <button type="button" className={imageEnabled ? secondary : primary} disabled={analyzing || busy || preparing} onClick={() => void analyze()}>تحلیل فرم صورت</button>
+                {imageEnabled && photo && !showResults && <button type="submit" className={primary} disabled={!ready || !selected || analyzing}>تولید عکس</button>}
+              </div>
             </form>
           </div>
         </aside>
 
-        {showResults && (
-          <section aria-labelledby="results-title" className="result-panel">
-            <div className="result-header">
-              <h2 id="results-title" ref={resultTitle} tabIndex={-1}>نتیجهٔ پرو</h2>
-              <p>تصویر ساخته‌شده با هوش مصنوعی؛ تقریبی است.</p>
-            </div>
-            <div className={`result-grid ${mode === "split" ? "is-split" : ""}`}>
-              {views.map((view) => {
-                const result = results[view];
-                return (
-                  <article key={view} className="result-tile" data-view={view}>
-                    <h3>{viewLabels[view]}</h3>
-                    <div className="result-media">
-                      {!result || "pending" in result ? (
-                        <div className="result-pending" role="status">
-                          <span aria-hidden="true" />
-                          <p>در حال ساخت این نما…</p>
-                        </div>
-                      ) : "image" in result ? (
-                        <Image src={result.image} alt={`پرو عینک در نمای ${viewLabels[view]}`} fill unoptimized className="result-image" />
-                      ) : <p className="result-error" role="alert">{result.error}</p>}
-                    </div>
-                    {result && "image" in result && (
-                      <a href={result.image} download={`tryon-${view}`} className={secondary}>دانلود تصویر <span aria-hidden="true">↓</span></a>
-                    )}
-                    {result && "error" in result && (
-                      <button type="button" className={primary} disabled={!ready} onClick={() => void runView(view)}>
-                        تلاش دوباره <span className="sr-only">برای {viewLabels[view]}</span>
-                      </button>
-                    )}
-                  </article>
-                );
-              })}
+        <div className="tryon-content">
+          <section className="tryon-hero">
+            <div className="work-width hero-inner">
+              <div className="hero-copy">
+                <h1>عینک مناسب خودت را ببین</h1>
+                <p>با یک عکس روبه‌رو، فریم‌های مناسب فرم صورتت را پیدا کن.</p>
+                <a href="#gallery" className={primary}>دیدن فریم‌ها <span aria-hidden="true">↓</span></a>
+              </div>
+              {featured && (
+                <div className="hero-visual">
+                  <Image src={featured.image} alt="" fill unoptimized preload className="hero-product" />
+                  <span className="hero-product-name"><bdi>{featured.name}</bdi></span>
+                </div>
+              )}
             </div>
           </section>
-        )}
+          <section id="gallery" aria-labelledby="gallery-title" className="gallery-panel">
+            <div className="gallery-heading">
+              <h2 id="gallery-title">گالری فریم‌ها</h2>
+              <span>{frames.length.toLocaleString("fa-IR")} مدل</span>
+            </div>
+            <div className="filters" aria-label="طرح فریم">
+              {(Object.keys(categoryLabels) as FrameCategory[]).map((key) => (
+                <button key={key} type="button" aria-pressed={category === key} onClick={() => setCategory(key)}>
+                  {categoryLabels[key]}
+                </button>
+              ))}
+              {advice && <button type="button" aria-pressed={category === "suggested"} onClick={() => setCategory("suggested")}>پیشنهاد برای تو</button>}
+            </div>
+            {visibleFrames.length === 0 && <p className="text-muted">فعلاً مدلی در این دسته در دسترس نیست.</p>}
+            <ul className="frame-grid">
+              {visibleFrames.map((frame) => (
+                <li key={frame.id} className={`frame-tile ${selected?.id === frame.id ? "is-selected" : ""}`}>
+                  <div className="frame-picture">
+                    <Image src={frame.image} alt={frame.name} fill unoptimized className="frame-image" />
+                  </div>
+                  <div className="frame-meta">
+                    <h3><bdi>{frame.name}</bdi></h3>
+                    {frame.kind && <span>{frame.kind}</span>}
+                  </div>
+                  <button type="button" className={secondary} disabled={busy} onClick={() => chooseFrame(frame)} aria-pressed={selected?.id === frame.id}>
+                    {selected?.id === frame.id ? "انتخاب شد" : imageEnabled ? "امتحانش کن" : "انتخاب فریم"} <span aria-hidden="true">{selected?.id === frame.id ? "✓" : "←"}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {showResults && (
+            <section aria-labelledby="results-title" className="result-panel">
+              <div className="result-header">
+                <h2 id="results-title" ref={resultTitle} tabIndex={-1}>نتیجهٔ پرو</h2>
+                <p>تصویر ساخته‌شده با هوش مصنوعی؛ تقریبی است.</p>
+              </div>
+              <div className={`result-grid ${mode === "split" ? "is-split" : ""}`}>
+                {views.map((view) => {
+                  const result = results[view];
+                  return (
+                    <article key={view} className="result-tile" data-view={view}>
+                      <h3>{viewLabels[view]}</h3>
+                      <div className="result-media">
+                        {!result || "pending" in result ? (
+                          <div className="result-pending" role="status">
+                            <span aria-hidden="true" />
+                            <p>در حال ساخت این نما…</p>
+                          </div>
+                        ) : "image" in result ? (
+                          <Image src={result.image} alt={`پرو عینک در نمای ${viewLabels[view]}`} fill unoptimized className="result-image" />
+                        ) : <p className="result-error" role="alert">{result.error}</p>}
+                      </div>
+                      {result && "image" in result && (
+                        <a href={result.image} download={`tryon-${view}`} className={secondary}>دانلود تصویر <span aria-hidden="true">↓</span></a>
+                      )}
+                      {result && "error" in result && (
+                        <button type="button" className={primary} disabled={!ready} onClick={() => void runView(view)}>
+                          تلاش دوباره <span className="sr-only">برای {viewLabels[view]}</span>
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+
       </main>
-    </>
+    </div>
   );
 }

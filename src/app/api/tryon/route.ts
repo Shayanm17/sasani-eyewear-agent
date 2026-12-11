@@ -1,4 +1,4 @@
-import { generateTryOn, TryOnError } from "@/lib/ai/provider";
+import { generateTryOn, isImageGenerationAllowed, TryOnError } from "@/lib/ai/provider";
 import { checkDemoAccess } from "@/lib/demo-access";
 import { faceLabels, type FaceShape } from "@/lib/face-profile";
 import { getAvailableFrames, readFrameImage } from "@/lib/frame-assets";
@@ -33,6 +33,7 @@ async function readUpload(request: Request, contentType: string) {
 }
 
 export async function POST(request: Request) {
+  if (!isImageGenerationAllowed()) return failure("تولید تصویر در این نسخه غیرفعال است.", 503);
   const admission = checkDemoAccess(request, undefined, false);
   if (admission) return failure(admission.message, admission.status);
   if (Number(request.headers.get("content-length")) > maxRequest) {

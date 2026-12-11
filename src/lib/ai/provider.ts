@@ -51,7 +51,15 @@ function getApiKey() {
   return apiKey;
 }
 
+export function isImageGenerationAllowed(): boolean {
+  const setting = process.env.IMAGE_GENERATION_ENABLED?.trim();
+  return setting ? setting === "true" : process.env.NODE_ENV !== "production";
+}
+
 function getImageConfiguration() {
+  if (!isImageGenerationAllowed()) {
+    throw new TryOnError("تولید تصویر در این نسخه غیرفعال است.", 503);
+  }
   const apiKey = getApiKey();
   const model = process.env.IMAGE_MODEL?.trim();
   if (!model) {

@@ -24,8 +24,15 @@ export async function readFaceRatios(preview: string): Promise<FaceRatios> {
   });
   const image = new Image();
   image.src = preview;
-  await image.decode();
-  const faces = landmarkModel.detect(image).faceLandmarks;
+  await image.decode().catch(() => {
+    throw new Error("عکس باز نشد. یک عکس دیگر انتخاب کن.");
+  });
+  let faces;
+  try {
+    faces = landmarkModel.detect(image).faceLandmarks;
+  } catch {
+    throw new Error("تحلیل عکس در این مرورگر انجام نشد. صفحه را دوباره باز کن و تلاش کن.");
+  }
   if (faces.length !== 1) throw new Error("یک عکس روشن با فقط یک چهرهٔ روبه‌رو انتخاب کن.");
   const points = faces[0];
   const distance = (a: number, b: number) => Math.hypot(

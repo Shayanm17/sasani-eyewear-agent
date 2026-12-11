@@ -71,7 +71,8 @@ body {
   font-size: 13px;
   font-weight: 700;
 }
-.tryon-workspace { display: grid; gap: 24px; align-items: start; padding-block: 24px 48px; }
+.tryon-workspace { display: grid; min-height: 0; }
+.tryon-content { min-width: 0; min-height: 0; }
 .gallery-panel, .chat-rail, .result-panel { min-width: 0; scroll-margin-block: 16px; }
 .gallery-heading, .result-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .gallery-heading h2, .result-header h2, .chat-header h2 { font-size: 22px; font-weight: 800; line-height: 1.6; }
@@ -251,20 +252,43 @@ body {
   .result-grid { gap: 12px; }
   .result-tile { padding: 12px; }
 }
+@media (max-width: 879px) {
+  .tryon-page { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+  .tryon-workspace { grid-template-rows: auto minmax(0, 1fr); }
+  .chat-rail { grid-row: 1; width: min(100% - 32px, 640px); margin: 8px auto 12px; }
+  .chat-panel {
+    max-height: 56dvh;
+    grid-template-rows: auto minmax(64px, 1fr) auto;
+    overflow-y: auto;
+  }
+  .chat-header, .chat-thread, .chat-compose { padding: 8px 12px; }
+  .chat-thread { max-height: 144px; }
+  .tryon-content {
+    grid-row: 2;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-bottom: 24px;
+  }
+  .gallery-panel, .result-panel { width: min(100% - 32px, 1248px); margin: 24px auto 0; }
+}
 @media (min-width: 880px) {
   .tryon-workspace {
-    grid-template-columns: minmax(0, 1.8fr) minmax(310px, 1fr);
-    grid-template-areas: "gallery assistant";
-    gap: 32px;
+    grid-template-columns: minmax(32px, 1fr) minmax(0, 804px) minmax(310px, 444px) minmax(32px, 1fr);
+    grid-template-areas: "hero hero hero hero" ". gallery assistant .";
+    gap: 24px 0;
+    padding-bottom: 48px;
   }
   .tryon-workspace.has-results {
     grid-template-areas:
-      "gallery assistant"
-      "results assistant";
+      "hero hero hero hero"
+      ". gallery assistant ."
+      ". results assistant .";
   }
-  .gallery-panel { grid-area: gallery; }
+  .tryon-content { display: contents; }
+  .tryon-hero { grid-area: hero; }
+  .gallery-panel { grid-area: gallery; margin-inline-end: 32px; }
   .chat-rail { grid-area: assistant; align-self: stretch; }
-  .result-panel { grid-area: results; }
+  .result-panel { grid-area: results; margin-inline-end: 32px; }
 }
 @media (min-width: 880px) and (min-height: 560px) {
   .chat-panel { position: sticky; top: 16px; max-height: calc(100dvh - 32px); }
