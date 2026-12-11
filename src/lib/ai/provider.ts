@@ -21,7 +21,7 @@ export interface TryOnProvider {
   generateTryOn(input: TryOnInput): Promise<TryOnImage>;
 }
 
-const temporaryStatuses = new Set([408, 429, 500, 502, 503, 504, 529]);
+const temporaryStatuses = new Set([408, 500, 502, 503, 504, 529]);
 const timeoutMs = 60_000;
 const avalaiBase = "https://api.avalai.ir/v1";
 
@@ -191,7 +191,7 @@ export const generateTryOn: TryOnProvider["generateTryOn"] = async ({
       throw new TryOnError("اعتبار ساخت تصویر در AvalAI را بررسی کنید.", 429);
     }
     if (error instanceof AvalaiError && error.status === 429) {
-      throw new TryOnError("سرویس ساخت عکس شلوغ است. کمی صبر کنید و همین نما را دوباره امتحان کنید.", 429);
+      throw new TryOnError("AvalAI محدودیت درخواست دارد. کمی صبر کن و دوباره تلاش کن. اگر ادامه داشت، اعتبار و سقف مصرف حساب را بررسی کن.", 429);
     }
     if (error instanceof AvalaiError && [401, 403].includes(error.status)) {
       throw new TryOnError("دسترسی به سرویس ساخت تصویر برقرار نشد.", 503);

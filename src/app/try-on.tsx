@@ -114,19 +114,29 @@ export default function TryOn({
     analysisRequest.current = request;
     setAnalyzing(true);
     setAnalysisError("");
+    let analysisTimeout: number | undefined;
     try {
-      const { readFaceRatios } = await import("@/lib/face-reader");
-      const ratios = await readFaceRatios(photo.preview);
+      const ratios = await Promise.race([
+        import("@/lib/face-reader").then(({ readFaceRatios }) => readFaceRatios(photo.preview)),
+        new Promise<never>((_, reject) => {
+          analysisTimeout = window.setTimeout(
+            () => reject(new Error("آماده شدن تحلیل چهره طول کشید. دوباره تلاش کن.")),
+            15_000,
+          );
+        }),
+      ]);
+      window.clearTimeout(analysisTimeout);
       if (request.signal.aborted) return;
       const fallback = { ...inferFaceAdvice(ratios), assisted: false };
       setAdvice(fallback);
       setCategory("suggested");
+      setAnalyzing(false);
       if (reasoningEnabled && ready) {
         const response = await fetch("/api/face-advice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ratios, consent: true, passcode }),
-          signal: request.signal,
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]),
         }).catch(() => undefined);
         if (response?.ok && !request.signal.aborted) {
           const next = await response.json().catch(() => null) as (FaceAdvice & { assisted: boolean }) | null;
@@ -136,6 +146,7 @@ export default function TryOn({
     } catch (error) {
       if (!request.signal.aborted) setAnalysisError(error instanceof Error ? error.message : "تحلیل صورت انجام نشد.");
     } finally {
+      window.clearTimeout(analysisTimeout);
       if (analysisRequest.current === request) {
         analysisRequest.current = null;
         setAnalyzing(false);
@@ -157,6 +168,7 @@ export default function TryOn({
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), requestTimeoutMs);
     let result: ViewResult;
+    let rateLimited = false;
     try {
       const form = new FormData();
       form.append("photo", photo.blob, "portrait.jpg");
@@ -168,6 +180,7 @@ export default function TryOn({
 
       const response = await fetch("/api/tryon", { method: "POST", body: form, signal: controller.signal });
       const body = await response.json().catch(() => null) as { image?: string; error?: string } | null;
+      rateLimited = response.status === 429;
       if (controller.signal.aborted) throw controller.signal.reason;
       result = response.ok && typeof body?.image === "string"
         ? { image: body.image }
@@ -183,13 +196,25 @@ export default function TryOn({
       activeViews.current.delete(view);
     }
     setResults((previous) => ({ ...previous, [view]: result }));
+    return rateLimited;
   }
 
-  function generate(event: FormEvent<HTMLFormElement>) {
+  async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!imageEnabled || !ready || !selected || analyzing || showResults || activeViews.current.size > 0) return;
-    for (const view of views) void runView(view);
+    setResults(Object.fromEntries(views.map((view) => [view, { pending: true }])));
     requestAnimationFrame(() => resultTitle.current?.focus());
+    let rateLimited = false;
+    for (const view of views) {
+      if (rateLimited) {
+        setResults((previous) => ({
+          ...previous,
+          [view]: { error: "این نما منتظر بود. پس از رفع محدودیت سرویس، دوباره تلاش کن." },
+        }));
+      } else {
+        rateLimited = (await runView(view)) === true;
+      }
+    }
   }
 
   const featured = frames.find((frame) => frame.category === "square") ?? frames[0];
@@ -342,7 +367,7 @@ export default function TryOn({
                       <a href={result.image} download={`tryon-${view}`} className={secondary}>دانلود تصویر <span aria-hidden="true">↓</span></a>
                     )}
                     {result && "error" in result && (
-                      <button type="button" className={primary} disabled={!ready} onClick={() => void runView(view)}>
+                      <button type="button" className={primary} disabled={!ready || busy} onClick={() => void runView(view)}>
                         تلاش دوباره <span className="sr-only">برای {viewLabels[view]}</span>
                       </button>
                     )}
