@@ -69,7 +69,7 @@ function getImageConfiguration() {
 }
 
 async function postAvalai<T>(
-  path: "/responses" | "/images/edits",
+  path: "/responses" | "/images/edits" | "/chat/completions",
   apiKey: string,
   body: FormData | string,
   signal: AbortSignal,
@@ -153,6 +153,17 @@ function appendImage(form: FormData, name: string, image: TryOnImage) {
   form.append("image[]", new Blob([new Uint8Array(image.buffer)], { type: image.mimeType }), `${name}.${extension}`);
 }
 
+function imagePart(image: TryOnImage) {
+  return {
+    type: "image_url",
+    image_url: { url: `data:${image.mimeType};base64,${image.buffer.toString("base64")}` },
+  };
+}
+
+type ChatImageResponse = {
+  choices?: Array<{ message?: { images?: Array<{ image_url?: { url?: string } }> } }>;
+};
+
 export const generateTryOn: TryOnProvider["generateTryOn"] = async ({
   personImage,
   frameImage,
@@ -161,20 +172,43 @@ export const generateTryOn: TryOnProvider["generateTryOn"] = async ({
   faceShape,
 }) => {
   const { apiKey, model } = getImageConfiguration();
-  const form = new FormData();
-  form.set("model", model);
-  appendImage(form, "person-reference", personImage);
-  appendImage(form, "frame-reference", frameImage);
-  form.set("prompt", getTryOnPrompt(view, faceShape));
-  form.set("size", view === "sheet" ? "1536x1024" : "1024x1536");
-  form.set("quality", "medium");
-  form.set("output_format", "png");
-  form.set("n", "1");
-
+  const prompt = getTryOnPrompt(view, faceShape);
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = clientSignal ? AbortSignal.any([clientSignal, deadline]) : deadline;
   signal.throwIfAborted();
-  const request = () => postAvalai<{ data?: Array<{ b64_json?: string }> }>("/images/edits", apiKey, form, signal);
+  const chatMode = process.env.IMAGE_API_MODE?.trim() === "chat_completions";
+  async function request(): Promise<TryOnImage | undefined> {
+    if (chatMode) {
+      const body = JSON.stringify({
+        model,
+        modalities: ["image", "text"],
+        messages: [{ role: "user", content: [
+          { type: "text", text: prompt },
+          imagePart(personImage),
+          imagePart(frameImage),
+        ] }],
+      });
+      const response = await postAvalai<ChatImageResponse>("/chat/completions", apiKey, body, signal);
+      for (const { image_url } of response.choices?.[0]?.message?.images ?? []) {
+        const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(image_url?.url ?? "");
+        if (match) return { buffer: Buffer.from(match[2], "base64"), mimeType: match[1].toLowerCase() };
+      }
+      return;
+    }
+
+    const form = new FormData();
+    form.set("model", model);
+    appendImage(form, "person-reference", personImage);
+    appendImage(form, "frame-reference", frameImage);
+    form.set("prompt", prompt);
+    form.set("size", view === "sheet" ? "1536x1024" : "1024x1536");
+    form.set("quality", "medium");
+    form.set("output_format", "png");
+    form.set("n", "1");
+    const response = await postAvalai<{ data?: Array<{ b64_json?: string }> }>("/images/edits", apiKey, form, signal);
+    const image = response.data?.[0]?.b64_json;
+    if (image) return { buffer: Buffer.from(image, "base64"), mimeType: "image/png" };
+  }
 
   const response = await request().catch(async (error: unknown) => {
     if (signal.aborted || !isTemporary(error)) throw error;
@@ -205,7 +239,6 @@ export const generateTryOn: TryOnProvider["generateTryOn"] = async ({
     throw new TryOnError("ساخت این نما ناموفق بود. دوباره تلاش کنید.", 502);
   });
 
-  const image = response.data?.[0]?.b64_json;
-  if (image) return { buffer: Buffer.from(image, "base64"), mimeType: "image/png" };
+  if (response) return response;
   throw new TryOnError("سرویس تصویری برنگرداند. این نما را دوباره امتحان کنید.", 502);
 };
