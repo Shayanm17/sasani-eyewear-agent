@@ -253,36 +253,21 @@ body {
   .result-tile { padding: 12px; }
 }
 @media (max-width: 879px) {
-  .tryon-page { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
-  .tryon-workspace { grid-template-rows: auto minmax(0, 1fr); }
-  .chat-rail { grid-row: 1; width: min(100% - 32px, 640px); margin: 8px auto 12px; }
-  .chat-panel {
-    max-height: 56dvh;
-    grid-template-rows: auto minmax(64px, 1fr) auto;
-    overflow-y: auto;
-  }
+  .chat-rail { width: min(100% - 32px, 640px); margin: 8px auto 12px; }
   .chat-header, .chat-thread, .chat-compose { padding: 8px 12px; }
-  .chat-thread { max-height: 144px; }
-  .tryon-content {
-    grid-row: 2;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-    padding-bottom: 24px;
-  }
+  .chat-thread { max-height: none; overflow: visible; }
+  .tryon-content { padding-bottom: 24px; }
   .gallery-panel, .result-panel { width: min(100% - 32px, 1248px); margin: 24px auto 0; }
 }
 @media (min-width: 880px) {
   .tryon-workspace {
     grid-template-columns: minmax(32px, 1fr) minmax(0, 804px) minmax(310px, 444px) minmax(32px, 1fr);
-    grid-template-areas: "hero hero hero hero" ". gallery assistant .";
-    gap: 24px 0;
-    padding-bottom: 48px;
-  }
-  .tryon-workspace.has-results {
     grid-template-areas:
       "hero hero hero hero"
       ". gallery assistant ."
       ". results assistant .";
+    gap: 24px 0;
+    padding-bottom: 48px;
   }
   .tryon-content { display: contents; }
   .tryon-hero { grid-area: hero; }

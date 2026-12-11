@@ -74,9 +74,7 @@ export default function TryOn({
     setSelected(frame);
     setResults({});
     uploadTitle.current?.focus({ preventScroll: true });
-    if (window.matchMedia("(min-width: 880px)").matches) {
-      uploadTitle.current?.scrollIntoView({ block: "nearest" });
-    }
+    uploadTitle.current?.scrollIntoView({ block: "nearest" });
   }
 
   async function choosePhoto(file: File) {
@@ -205,7 +203,7 @@ export default function TryOn({
           <a className="nav-chat" href="#assistant">دستیار پرو <span aria-hidden="true">↙</span></a>
         </div>
       </header>
-      <main className={`tryon-workspace ${showResults ? "has-results" : ""}`}>
+      <main className="tryon-workspace">
         <aside id="assistant" aria-labelledby="upload-title" className="chat-rail">
           <div className="chat-panel">
             <div className="chat-header">
@@ -263,7 +261,7 @@ export default function TryOn({
               )}
               <div className="composer-actions">
                 <button type="button" className={imageEnabled ? secondary : primary} disabled={analyzing || busy || preparing} onClick={() => void analyze()}>تحلیل فرم صورت</button>
-                {imageEnabled && photo && !showResults && <button type="submit" className={primary} disabled={!ready || !selected || analyzing}>تولید عکس</button>}
+                <button type="submit" className={primary} disabled={!imageEnabled || !ready || !selected || analyzing || showResults}>تولید عکس</button>
               </div>
             </form>
           </div>
@@ -310,49 +308,49 @@ export default function TryOn({
                     {frame.kind && <span>{frame.kind}</span>}
                   </div>
                   <button type="button" className={secondary} disabled={busy} onClick={() => chooseFrame(frame)} aria-pressed={selected?.id === frame.id}>
-                    {selected?.id === frame.id ? "انتخاب شد" : imageEnabled ? "امتحانش کن" : "انتخاب فریم"} <span aria-hidden="true">{selected?.id === frame.id ? "✓" : "←"}</span>
+                    امتحانش کن <span aria-hidden="true">{selected?.id === frame.id ? "✓" : "←"}</span>
                   </button>
                 </li>
               ))}
             </ul>
           </section>
 
-          {showResults && (
-            <section aria-labelledby="results-title" className="result-panel">
-              <div className="result-header">
-                <h2 id="results-title" ref={resultTitle} tabIndex={-1}>نتیجهٔ پرو</h2>
-                <p>تصویر ساخته‌شده با هوش مصنوعی؛ تقریبی است.</p>
-              </div>
-              <div className={`result-grid ${mode === "split" ? "is-split" : ""}`}>
-                {views.map((view) => {
-                  const result = results[view];
-                  return (
-                    <article key={view} className="result-tile" data-view={view}>
-                      <h3>{viewLabels[view]}</h3>
-                      <div className="result-media">
-                        {!result || "pending" in result ? (
-                          <div className="result-pending" role="status">
-                            <span aria-hidden="true" />
-                            <p>در حال ساخت این نما…</p>
-                          </div>
-                        ) : "image" in result ? (
-                          <Image src={result.image} alt={`پرو عینک در نمای ${viewLabels[view]}`} fill unoptimized className="result-image" />
-                        ) : <p className="result-error" role="alert">{result.error}</p>}
-                      </div>
-                      {result && "image" in result && (
-                        <a href={result.image} download={`tryon-${view}`} className={secondary}>دانلود تصویر <span aria-hidden="true">↓</span></a>
-                      )}
-                      {result && "error" in result && (
-                        <button type="button" className={primary} disabled={!ready} onClick={() => void runView(view)}>
-                          تلاش دوباره <span className="sr-only">برای {viewLabels[view]}</span>
-                        </button>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+          <section aria-labelledby="results-title" className="result-panel">
+            <div className="result-header">
+              <h2 id="results-title" ref={resultTitle} tabIndex={-1}>نتیجهٔ پرو</h2>
+              <p>{!imageEnabled ? "تولید عکس در این دمو خاموش است." : "تصویر ساخته‌شده با هوش مصنوعی؛ تقریبی است."}</p>
+            </div>
+            <div className={`result-grid ${mode === "split" ? "is-split" : ""}`}>
+              {views.map((view) => {
+                const result = results[view];
+                return (
+                  <article key={view} className="result-tile" data-view={view}>
+                    <h3>{viewLabels[view]}</h3>
+                    <div className="result-media">
+                      {!result ? (
+                        <p className="result-pending">هنوز تصویری آماده نشده است.</p>
+                      ) : "pending" in result ? (
+                        <div className="result-pending" role="status">
+                          <span aria-hidden="true" />
+                          <p>در حال ساخت این نما…</p>
+                        </div>
+                      ) : "image" in result ? (
+                        <Image src={result.image} alt={`پرو عینک در نمای ${viewLabels[view]}`} fill unoptimized className="result-image" />
+                      ) : <p className="result-error" role="alert">{result.error}</p>}
+                    </div>
+                    {result && "image" in result && (
+                      <a href={result.image} download={`tryon-${view}`} className={secondary}>دانلود تصویر <span aria-hidden="true">↓</span></a>
+                    )}
+                    {result && "error" in result && (
+                      <button type="button" className={primary} disabled={!ready} onClick={() => void runView(view)}>
+                        تلاش دوباره <span className="sr-only">برای {viewLabels[view]}</span>
+                      </button>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
         </div>
 
       </main>
